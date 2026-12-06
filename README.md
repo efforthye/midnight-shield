@@ -203,6 +203,7 @@ npx midnight-shield --init   # creates midnight-shield.config.json
   "baseline": ".midnight-shield-baseline.json",
   "plugins": ["./tools/our-rules.mjs"],
   "sdk": true,
+  "types": false,
   "preset": "recommended",
   "requireSuppressionReason": false
 }
@@ -218,6 +219,8 @@ const h = persistentHash<Vector<2, Bytes<32>>>([tag, sk]);
 `shield-disable-line` and `shield-disable-file` work the same way. Leave out the rule ID to suppress every rule.
 
 The reason after `--` is kept with the finding: `--show-suppressed` prints it, JSON has it as `suppressionReason`, and SARIF records it as the suppression's `justification`, so GitHub code scanning shows why a finding was dismissed. With `--require-suppression-reason` (or `"requireSuppressionReason": true`, or the `strict` preset), a comment without a reason no longer hides the finding.
+
+**Type information for DApp code.** The TypeScript/JavaScript rules read tokens and decide what a secret is largely from names. With `--types` (or `"types": true`) and the `typescript` package installed in your project, each value a DApp finding names is checked with the type checker, and the finding is dropped when the type shows it cannot be key material: a number, a Boolean, a literal version, an enum, a function, or a public-key or address type. `logger.info(`private key bits ${privateKeyBits}`)` with `privateKeyBits: number` is then not a leak, whatever the name. Values the checker cannot see (an `any` from an import it cannot resolve, a string, bytes) keep the name-based verdict. `typescript` is an optional peer dependency; without it the option prints a note and changes nothing.
 
 ### 6. Report
 
