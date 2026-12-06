@@ -48,9 +48,22 @@ jobs:
 
   # Compiles the example contracts with the real Compact compiler, so the
   # examples in this repo are valid Compact, not just valid for our parser.
+  # The toolchain is pinned (the newest one the networks run, see the support matrix);
+  # compiler-latest.yml tries the newest release every night.
   compile-examples:
-    name: Compile examples with Compact
+    name: Compile examples with Compact ${{ matrix.toolchain }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # language 0.28, runtime 0.21: blocking
+          - toolchain: "0.36.1"
+            blocking: true
+          # runtime 0.16 generation: the examples' pragma is relaxed to see what still compiles
+          - toolchain: "0.31.1"
+            blocking: false
+    continue-on-error: ${{ !matrix.blocking }}
     steps:
       - uses: actions/checkout@v4
       - name: Install the Compact developer tool
@@ -59,11 +72,14 @@ jobs:
             | COMPACT_INSTALL_DIR="$HOME/compact" INSTALLER_NO_MODIFY_PATH=1 sh
           echo "$HOME/compact" >> "$GITHUB_PATH"
           echo "$HOME/compact/bin" >> "$GITHUB_PATH"
-      - name: Install the latest compiler
+      - name: Install compiler ${{ matrix.toolchain }}
         env:
           # compact reads GITHUB_TOKEN; without it, shared runners hit GitHub's anonymous API rate limit
           GITHUB_TOKEN: ${{ github.token }}
-        run: compact update
+        run: compact update ${{ matrix.toolchain }}
+      - name: Relax the pragma for an older toolchain
+        if: ${{ !matrix.blocking }}
+        run: sed -i -E 's/pragma language_version >= 0\.[0-9]+\.[0-9]+;/pragma language_version >= 0.16.0;/' examples/*.compact test/fixtures/imports/*.compact bench/cases/*.compact bench/known/*.compact
       - name: Compile
         run: |
           compact --version
@@ -84,6 +100,7 @@ jobs:
           for f in bench/cases/*.compact bench/known/*.compact examples/locked.compact; do
             total=$((total + 1))
             if out=$(compact compile --skip-zk "$f" "build/bench/$(basename "$f" .compact)" 2>&1); then
+              echo "$f" >> compiled.txt
               echo "| \`$f\` | yes |" >> "$GITHUB_STEP_SUMMARY"
             else
               failed=$((failed + 1))
@@ -99,10 +116,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Reproduce attacks on the benchmark
+      - name: Every compiled file parses
         run: |
           npm ci
           npm run build
+          printf '%s\n' examples/vulnerable.compact examples/safe.compact test/fixtures/imports/main.compact >> compiled.txt
+          node scripts/parse-compiled.mjs compiled.txt
+      - name: Reproduce attacks on the benchmark
+        if: ${{ matrix.blocking }}
+        run: |
           # the runtime version the compiler expects
           ver=$(grep -ohP "checkRuntimeVersion\('\K[^']+" build/vulnerable/contract/index.js | head -1)
           npm install --no-save "@midnight-ntwrk/compact-runtime@$ver"
