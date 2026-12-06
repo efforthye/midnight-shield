@@ -33,6 +33,19 @@ jobs:
       - run: npm ci
       - run: npm run verify
 
+  # The numbers in README.md (rule count, regression-suite counts) come from the code, and
+  # every rule has one README row and one docs/rules page that agree with it.
+  docs:
+    name: Docs match the code
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run docs:check
+
   # Compiles the example contracts with the real Compact compiler, so the
   # examples in this repo are valid Compact, not just valid for our parser.
   compile-examples:
