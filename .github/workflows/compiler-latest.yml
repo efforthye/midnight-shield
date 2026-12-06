@@ -1,0 +1,59 @@
+name: Newest Compact compiler
+
+# Every night, compile the examples and the benchmark with the newest Compact release
+# and check that the parser reads everything the compiler accepts. CI pins a toolchain;
+# this job notices a new language version before users do, and opens an issue when it breaks.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  latest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install the Compact developer tool
+        run: |
+          curl --proto '=https' --tlsv1.2 -LsSf https://github.com/midnightntwrk/compact/releases/latest/download/compact-installer.sh \
+            | COMPACT_INSTALL_DIR="$HOME/compact" INSTALLER_NO_MODIFY_PATH=1 sh
+          echo "$HOME/compact" >> "$GITHUB_PATH"
+          echo "$HOME/compact/bin" >> "$GITHUB_PATH"
+      - name: Install the newest compiler
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: compact update
+      - name: Compile and parse
+        id: run
+        run: |
+          compact --version | tee version.txt
+          npm ci
+          npm run build
+          : > compiled.txt
+          failed=0
+          for f in examples/vulnerable.compact examples/safe.compact test/fixtures/imports/main.compact bench/cases/*.compact bench/known/*.compact; do
+            if compact compile --skip-zk "$f" "build/latest/$(basename "$f" .compact)" > /dev/null 2>&1; then
+              echo "$f" >> compiled.txt
+            else
+              failed=$((failed + 1))
+              echo "::warning file=$f::does not compile with $(cat version.txt)"
+            fi
+          done
+          echo "compile_failures=$failed" >> "$GITHUB_OUTPUT"
+          node scripts/parse-compiled.mjs compiled.txt
+      - name: Open an issue
+        if: failure() || steps.run.outputs.compile_failures != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Newest Compact compiler: $(head -1 version.txt 2>/dev/null || echo unknown)"
+          if ! gh issue list --state open --search "$title in:title" --json number --jq '.[0].number' | grep -q .; then
+            gh issue create --title "$title" --body "The nightly run against the newest Compact compiler found files that no longer compile, or that compile but do not parse. Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          fi
