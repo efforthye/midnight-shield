@@ -57,12 +57,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # language 0.28, runtime 0.21: blocking
+          # language 0.28, runtime 0.21: the toolchain the networks run (see Midnight's support matrix)
           - toolchain: "0.36.1"
             blocking: true
-          # runtime 0.16 generation: the examples' pragma is relaxed to see what still compiles
-          - toolchain: "0.31.1"
-            blocking: false
     continue-on-error: ${{ !matrix.blocking }}
     steps:
       - uses: actions/checkout@v4
@@ -77,9 +74,6 @@ jobs:
           # compact reads GITHUB_TOKEN; without it, shared runners hit GitHub's anonymous API rate limit
           GITHUB_TOKEN: ${{ github.token }}
         run: compact update ${{ matrix.toolchain }}
-      - name: Relax the pragma for an older toolchain
-        if: ${{ !matrix.blocking }}
-        run: sed -i -E 's/pragma language_version >= 0\.[0-9]+\.[0-9]+;/pragma language_version >= 0.16.0;/' examples/*.compact test/fixtures/imports/*.compact bench/cases/*.compact bench/known/*.compact
       - name: Compile
         run: |
           compact --version
