@@ -57,7 +57,9 @@
     "playground": "node scripts/build-playground.mjs",
     "prepublishOnly": "npm test",
     "version": "node scripts/release-version.mjs && git add src/reporters.ts CHANGELOG.md",
-    "bench": "npm run build && node scripts/bench.mjs"
+    "bench": "npm run build && node scripts/bench.mjs",
+    "docs": "npm run build && node scripts/sync-docs.mjs",
+    "docs:check": "npm run build && node scripts/bench.mjs --write && node scripts/sync-docs.mjs --check && git diff --exit-code -- bench/RESULTS.md README.md"
   },
   "publishConfig": {
     "access": "public",
