@@ -2,6 +2,7 @@
 // and has no Node dependencies, so it also runs in the browser playground.
 
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { filterByTypes, loadTypeScript, type TypeFilter } from "./ts-types.js";
 import { dirname, join, relative, resolve } from "node:path";
 import type { ImportResolver } from "./analyzer.js";
 import type { Program } from "./ast.js";
@@ -85,6 +86,9 @@ function eachFile<T>(paths: string[], options: LintOptions, cwd: string, fn: (so
   return out;
 }
 
+/** What the last `types: true` run did: findings ruled out by type, or that TypeScript was not found. */
+export const typeReport: { unavailable?: boolean; dropped: TypeFilter["dropped"] } = { dropped: [] };
+
 export function lintFiles(paths: string[], options: LintOptions = {}, cwd = process.cwd()): Finding[] {
   const sources = new Map<string, string>();
   const findings = eachFile(paths, options, cwd, (src, rel, opts) => {
@@ -100,6 +104,18 @@ export function lintFiles(paths: string[], options: LintOptions = {}, cwd = proc
       if (seen.has(`${l.file}:${l.raw.loc.line}`)) continue; // MS113 already says it by name
       findings.push(...toFindings([l.raw], sources.get(l.file) ?? "", l.file, options));
     }
+  }
+  if (options.types) {
+    typeReport.unavailable = false;
+    typeReport.dropped = [];
+    const ts = loadTypeScript(cwd);
+    if (!ts) {
+      typeReport.unavailable = true;
+      return findings;
+    }
+    const r = filterByTypes(ts, findings, cwd);
+    typeReport.dropped = r.dropped;
+    return r.kept;
   }
   return findings;
 }

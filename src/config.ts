@@ -25,6 +25,8 @@ export interface Config {
   preset?: PresetName;
   /** inline suppressions only count when they give a reason (`-- why`) */
   requireSuppressionReason?: boolean;
+  /** use the TypeScript type checker for DApp findings (--types) */
+  types?: boolean;
 }
 
 export type PresetName = "recommended" | "strict";
@@ -78,7 +80,7 @@ export function validateConfig(raw: unknown, source = "config"): Config {
   const obj = raw as Record<string, unknown>;
   const out: Config = {};
   for (const key of Object.keys(obj)) {
-    if (!["disable", "failOn", "minSeverity", "minConfidence", "ignore", "baseline", "plugins", "sdk", "preset", "requireSuppressionReason", "$schema"].includes(key)) throw new ConfigError(`${source}: unknown key "${key}"`);
+    if (!["disable", "failOn", "minSeverity", "minConfidence", "ignore", "baseline", "plugins", "sdk", "types", "preset", "requireSuppressionReason", "$schema"].includes(key)) throw new ConfigError(`${source}: unknown key "${key}"`);
   }
   if (obj.disable !== undefined) {
     if (!Array.isArray(obj.disable) || !obj.disable.every((x) => typeof x === "string")) throw new ConfigError(`${source}: "disable" must be an array of rule IDs`);
@@ -114,6 +116,10 @@ export function validateConfig(raw: unknown, source = "config"): Config {
   if (obj.preset !== undefined) {
     if (obj.preset !== "recommended" && obj.preset !== "strict") throw new ConfigError(`${source}: "preset" must be "recommended" or "strict"`);
     out.preset = obj.preset;
+  }
+  if (obj.types !== undefined) {
+    if (typeof obj.types !== "boolean") throw new ConfigError(`${source}: "types" must be true or false`);
+    out.types = obj.types;
   }
   if (obj.requireSuppressionReason !== undefined) {
     if (typeof obj.requireSuppressionReason !== "boolean") throw new ConfigError(`${source}: "requireSuppressionReason" must be true or false`);

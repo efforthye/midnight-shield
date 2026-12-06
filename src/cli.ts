@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { CONFIG_FILE, ConfigError, DEFAULT_CONFIG, loadConfig, withPreset, type Config, type PresetName } from "./config.js";
 import { applyEdits } from "./fixes.js";
 import { createBaseline, type Finding, type LintOptions } from "./linter.js";
-import { fileImportResolver, findCompactFiles, lintFiles, listTargetFiles, mapAccessInFiles, mapConstraintsInFiles, mapDisclosuresInFiles, readBaseline } from "./node.js";
+import { fileImportResolver, findCompactFiles, lintFiles, typeReport, listTargetFiles, mapAccessInFiles, mapConstraintsInFiles, mapDisclosuresInFiles, readBaseline } from "./node.js";
 import { loadPlugins } from "./plugin-loader.js";
 import { PluginError, type CustomRule } from "./plugins.js";
 import { VERSION, formatAccess, formatAccessMarkdown, formatConstraints, formatConstraintsMarkdown, formatDisclosures, formatDisclosuresMarkdown, formatJson, formatMarkdown, formatSarif, formatText } from "./reporters.js";
@@ -70,6 +70,9 @@ Filtering:
       --disable <MS001,MS005>              Skip rules
       --ignore <glob>                      Skip files matching a glob (repeatable)
       --no-sdk                             Do not check TypeScript/JavaScript files
+      --types                              Ask the TypeScript type checker (if installed in the project)
+                                           about the values DApp findings name; drops numbers, flags,
+                                           functions and public-key types that only look like secrets
       --show-suppressed                    Also list findings hidden by comments or a baseline
 
 Adoption:
@@ -258,6 +261,7 @@ async function main(argv: string[]): Promise<void> {
   let codeFrame = true;
   let suggestions = true;
   let sdk: boolean | undefined;
+  let types: boolean | undefined;
   let showSuppressed = false;
   let baselinePath: string | undefined;
   let writeBaseline: string | undefined;
@@ -380,6 +384,9 @@ async function main(argv: string[]): Promise<void> {
       case "--no-sdk":
         sdk = false;
         break;
+      case "--types":
+        types = true;
+        break;
       case "--no-color":
         color = false;
         break;
@@ -435,6 +442,7 @@ async function main(argv: string[]): Promise<void> {
     minConfidence: minConfidence ?? config.minConfidence,
     ignore: [...(config.ignore ?? []), ...ignore],
     sdk: sdk ?? config.sdk ?? true,
+    types: types ?? config.types,
     plugins,
     baseline,
     includeSuppressed: true,
@@ -472,6 +480,8 @@ async function main(argv: string[]): Promise<void> {
       return;
     }
     findings = lintFiles(paths, options);
+    if (options.types && typeReport.unavailable) process.stderr.write("midnight-shield: --types needs the typescript package in the project (npm i -D typescript); scanned without type information.\n");
+    else if (options.types && typeReport.dropped.length && command !== "snapshot") process.stderr.write(`midnight-shield: type information ruled out ${typeReport.dropped.length} finding(s) about values that cannot be key material (${typeReport.dropped.slice(0, 3).map((d) => d.reason).join("; ")}${typeReport.dropped.length > 3 ? "; …" : ""}).\n`);
     if (confirm) await confirmAll(findings, runtimeDir);
   } catch (e) {
     fail((e as Error).message);

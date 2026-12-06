@@ -65,6 +65,8 @@ export interface LintOptions {
   includeSuppressed?: boolean;
   /** also check TypeScript/JavaScript files (MS101, MS102); default true */
   sdk?: boolean;
+  /** ask the TypeScript type checker (when installed) about the values DApp findings name */
+  types?: boolean;
 }
 
 const DIRECTIVE = /shield-disable(-next-line|-line|-file)?\b([^\n]*)/;
